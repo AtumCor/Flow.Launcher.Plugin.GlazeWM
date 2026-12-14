@@ -24,7 +24,7 @@ jobs:
           $meta = Get-Content plugin.json | ConvertFrom-Json
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$($meta.Version)") { throw 'Tag does not match plugin version' }
           New-Item -ItemType Directory -Path dist/package/lib -Force | Out-Null
-          Copy-Item main.py, plugin.json, icon.png, README.md, LICENSE dist/package/
+          Copy-Item main.py, hotkey_priority.py, plugin.json, icon.png, README.md, LICENSE dist/package/
           python -m pip install -r requirements.txt --target dist/package/lib --no-compile
           if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
           Get-ChildItem dist/package/lib -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force

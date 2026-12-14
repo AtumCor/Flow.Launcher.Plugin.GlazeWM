@@ -14,7 +14,7 @@ from functools import lru_cache
 HERE = Path(__file__).resolve().parent
 ICON = str(HERE / 'icon.png')
 sys.path.insert(0, str(HERE / 'lib'))
-COMMANDS = {'bring': 'Bring a window to this workspace', 'focus': 'Find and focus a window', 'ws': 'List and switch workspaces', 'keys': 'Search configured keyboard shortcuts', 'config': 'Open the GlazeWM configuration folder'}
+COMMANDS = {'bring': 'Bring a window to this workspace', 'focus': 'Find and focus a window', 'ws': 'List and switch workspaces', 'keys': 'Search configured keyboard shortcuts', 'config': 'Open the GlazeWM configuration folder', 'hotkeys': 'Let number shortcuts open results while Flow is open'}
 
 @lru_cache(maxsize=1)
 def executable():
@@ -133,13 +133,16 @@ def query(text):
             r = result('glaze ' + name, desc, 60)
             r['JsonRPCAction'] = {'method':'Flow.Launcher.ChangeQuery','parameters':['glaze '+name+' ',True],'dontHideAfterAction':True}
             rows.append(r)
-        return rows or [result('Unknown GlazeWM command', 'Try glaze bring, focus, ws, keys or config.', 1)]
+        return rows or [result('Unknown GlazeWM command', 'Try glaze bring, focus, ws, keys, config or hotkeys.', 1)]
     if mode == 'config':
         path = config_path()
         return [result('Open GlazeWM configuration folder', str(path.parent), 100, ['config','']),
                 result('Open GlazeWM config file', str(path), 90, ['config_file',''])]
     if mode == 'keys':
         return key_results(text)
+    if mode == 'hotkeys':
+        import hotkey_priority  # optional feature: loaded only when asked for
+        return hotkey_priority.results(text)
     workspaces, current = state()
     rows = []
     if mode == 'ws':
@@ -190,6 +193,9 @@ def execute(action, target, destination=''):
             raise RuntimeError(f'Path not found: {path}')
         os.startfile(str(path))
         return
+    if action == 'hotkeys':
+        import hotkey_priority
+        return {'on': hotkey_priority.enable, 'off': hotkey_priority.disable}[target]()
     if action not in ('bring','focus','workspace'):
         raise RuntimeError('Invalid action.')
     if action == 'bring':
@@ -253,11 +259,14 @@ def main():
         if method == 'query':
             response = {'result':query(str(args[0]) if args else '')}
         elif method == 'execute':
+            message = None
             if args and args[0] in ('focus', 'workspace'):
                 defer_focus(args)
             else:
-                execute(*args)
+                message = execute(*args)
             response = {'result':None}
+            if message:
+                response = {'method':'Flow.Launcher.ShowMsg', 'parameters':['Smart Hotkey Priority', message, ICON]}
         else:
             response = {'result':[] if method == 'context_menu' else None}
     except Exception as e:
@@ -272,5 +281,8 @@ def main():
 if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == '--deferred-focus':
         run_deferred_focus(sys.argv[2])
+    elif sys.argv[1:] == ['--hotkey-priority']:
+        import hotkey_priority
+        sys.exit(hotkey_priority.run_worker())
     else:
         main()
