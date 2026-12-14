@@ -192,8 +192,8 @@ def execute(action, target, destination=''):
         return
     if action not in ('bring','focus','workspace'):
         raise RuntimeError('Invalid action.')
-    # Let Flow hide its search box before requesting native focus.
-    time.sleep(.15)
+    if action == 'bring':
+        time.sleep(.15)
     workspaces, current = state()
     if action == 'workspace':
         if not any(str(w['name']) == target for w in workspaces):
@@ -206,12 +206,42 @@ def execute(action, target, destination=''):
     source = next((w for w in workspaces if any(n.get('id') == target for n in windows(w))), None)
     if source is None:
         raise RuntimeError('That window has closed or is no longer managed.')
+    if action == 'focus':
+        # Reveal the target workspace before focusing its specific window.
+        # Avoid refocusing the current workspace (some configs toggle on refocus).
+        if current is None or str(current['name']) != str(source['name']):
+            glaze('command', 'focus', '--workspace', str(source['name']))
+            time.sleep(.25)
+        glaze('command', 'focus', '--container-id', target)
+        return
     if action == 'bring':
         if not any(str(w['name']) == destination for w in workspaces):
             raise RuntimeError('The destination workspace is no longer active. Run bring again.')
         if str(source['name']) != destination:
             glaze('command','--id',target,'move','--workspace',destination)
     glaze('command','focus','--container-id',target)
+
+def defer_focus(args):
+    # Return to Flow immediately so it can hide before changing focus.
+    subprocess.Popen(
+        [sys.executable, str(Path(__file__).resolve()), '--deferred-focus', json.dumps(args)],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        creationflags=0x08000200 if os.name == 'nt' else 0,
+        close_fds=True,
+    )
+
+
+def run_deferred_focus(raw):
+    try:
+        args = json.loads(raw)
+        if not isinstance(args, list) or not args or args[0] not in ('focus', 'workspace'):
+            raise RuntimeError('Invalid deferred action.')
+        time.sleep(.5)
+        execute(*args)
+    except Exception as e:
+        if os.name == 'nt':
+            ctypes.windll.user32.MessageBoxW(None, str(e), 'GlazeWM for Flow Launcher', 0x10)
+
 
 def main():
     method = ''
@@ -223,7 +253,10 @@ def main():
         if method == 'query':
             response = {'result':query(str(args[0]) if args else '')}
         elif method == 'execute':
-            execute(*args)
+            if args and args[0] in ('focus', 'workspace'):
+                defer_focus(args)
+            else:
+                execute(*args)
             response = {'result':None}
         else:
             response = {'result':[] if method == 'context_menu' else None}
@@ -237,4 +270,7 @@ def main():
     print(json.dumps(response,ensure_ascii=True))
 
 if __name__ == '__main__':
-    main()
+    if len(sys.argv) == 3 and sys.argv[1] == '--deferred-focus':
+        run_deferred_focus(sys.argv[2])
+    else:
+        main()

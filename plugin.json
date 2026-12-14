@@ -4,7 +4,7 @@
   "Name": "GlazeWM",
   "Description": "Search, bring and focus windows, switch workspaces, and look up GlazeWM shortcuts.",
   "Author": "AtumCor",
-  "Version": "1.1.0",
+  "Version": "1.1.1",
   "Language": "python",
   "Website": "https://github.com/AtumCor/Flow.Launcher.Plugin.GlazeWM",
   "ExecuteFileName": "main.py",
