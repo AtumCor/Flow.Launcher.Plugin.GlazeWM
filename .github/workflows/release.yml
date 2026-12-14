@@ -1,0 +1,42 @@
+name: Build and release
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+      - name: Package plugin
+        shell: pwsh
+        run: |
+          $meta = Get-Content plugin.json | ConvertFrom-Json
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$($meta.Version)") { throw 'Tag does not match plugin version' }
+          New-Item -ItemType Directory -Path dist/package/lib -Force | Out-Null
+          Copy-Item main.py, plugin.json, icon.png, README.md, LICENSE dist/package/
+          python -m pip install -r requirements.txt --target dist/package/lib --no-compile
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+          Get-ChildItem dist/package/lib -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+          Get-ChildItem dist/package/lib -Recurse -File -Include *.pyd,*.so | Remove-Item -Force
+          Compress-Archive -Path dist/package/* -DestinationPath dist/Flow.Launcher.Plugin.GlazeWM.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlazeWM-plugin
+          path: dist/Flow.Launcher.Plugin.GlazeWM.zip
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME dist/Flow.Launcher.Plugin.GlazeWM.zip --verify-tag --generate-notes
